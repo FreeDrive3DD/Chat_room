@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat Room</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f6;--panel:#fff;--ink:#14213d;--mute:#667085;--line:#d9dee8;--accent:#ff9f1c;--mine:#14213d;--mine-ink:#fff;--theirs:#e6eaf2;--err:#c0262d}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1424;--panel:#151e33;--ink:#eaeef7;--mute:#97a3bb;--line:#26324d;--mine:#ff9f1c;--mine-ink:#14213d;--theirs:#212d49;--err:#ff6b6b}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.screen{display:none;height:100%;flex-direction:column;max-width:760px;margin:0 auto;background:var(--panel)}
+.screen.on{display:flex}
+.center{justify-content:center;padding:28px;gap:14px}
+h1{font-size:2.4rem;line-height:1;margin:0;font-weight:800;letter-spacing:-.03em}
+h2{margin:0;font-size:1.1rem}
+p{margin:0;color:var(--mute)}
+input[type=text]{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;width:100%;min-width:0}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:10px;padding:12px 18px;background:var(--ink);color:var(--bg)}
+button.alt{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.hot{background:var(--accent);color:#14213d}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center}
+.err{color:var(--err);font-size:.9rem;min-height:1.2em}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.lobbybar{padding:12px 16px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.m{max-width:82%;padding:8px 12px;border-radius:14px;background:var(--theirs);align-self:flex-start;word-wrap:break-word;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--mine);color:var(--mine-ink)}
+.m b{display:block;font-size:.78rem;opacity:.75;margin-bottom:2px}
+.m img,.m video{max-width:100%;max-height:300px;border-radius:8px;display:block;margin-top:4px}
+.m img{cursor:zoom-in}
+.m a{color:inherit;font-weight:600}
+.sys{align-self:center;color:var(--mute);font-size:.85rem}
+.bar{border-top:1px solid var(--line);padding:10px 12px;display:grid;gap:6px;background:var(--panel)}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:40%;background:var(--accent);animation:slide 1s linear infinite}
+@keyframes slide{from{margin-left:-40%}to{margin-left:100%}}
+.attach{padding:12px 14px;font-size:1.2rem;line-height:1}
+.code{font-size:3.4rem;font-weight:800;letter-spacing:.18em;text-align:center;padding:14px;background:var(--bg);border-radius:14px}
+ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+li{padding:10px 14px;background:var(--bg);border-radius:10px;font-weight:600}
+</style>
+</head>
+<body>
+
+<section id="s-name" class="screen center on">
+  <h1>Pick a name</h1>
+  <p>Letters and numbers only. No spaces or symbols.</p>
+  <input id="nameIn" type="text" maxlength="20" placeholder="Username" autocomplete="off" autocapitalize="off">
+  <div id="nameErr" class="err"></div>
+  <button id="nameBtn">Enter chat</button>
+</section>
+
+<section id="s-public" class="screen">
+  <header>
+    <h2>Public chat <span id="who" style="font-weight:400;color:var(--mute)"></span></h2>
+    <button id="createBtn" class="hot">Create Chat</button>
+  </header>
+  <div class="lobbybar">
+    <div class="row">
+      <input id="joinIn" type="text" inputmode="numeric" maxlength="5" placeholder="5-digit code to join a private chat">
+      <button id="joinBtn" class="alt">Join Private Chat</button>
+    </div>
+    <div id="joinErr" class="err" style="min-height:0"></div>
+  </div>
+  <div id="msgs-public" class="msgs"></div>
+  <div class="bar" id="bar-public"></div>
+</section>
+
+<section id="s-lobby" class="screen center">
+  <h2>Private chat lobby</h2>
+  <p>Share this code with one other person:</p>
+  <div id="lobbyCode" class="code">-----</div>
+  <h2>In the room</h2>
+  <ul id="lobbyList"></ul>
+  <p id="lobbyHint">Waiting for a second person to join...</p>
+  <div class="row">
+    <button id="okBtn" class="hot" disabled>Okay</button>
+    <button id="lobbyLeave" class="alt">Leave Private Chat</button>
+  </div>
+</section>
+
+<section id="s-private" class="screen">
+  <header>
+    <h2>Private chat <span id="pcode" style="font-weight:400;color:var(--mute)"></span></h2>
+    <button id="privLeave" class="alt">Leave Private Chat</button>
+  </header>
+  <div id="msgs-private" class="msgs"></div>
+  <div class="bar" id="bar-private"></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+<script>
+/* ============ PASTE YOUR SUPABASE DETAILS HERE ============
+   Supabase dashboard > Project Settings > API (or "API Keys"):
+   - Project URL  (looks like https://abcdxyz.supabase.co)
+   - anon public key, or the publishable key (safe to put in a public page) */
+const SUPABASE_URL = "https://ntivetlhbcqyfapmwxrq.supabase.co";
+const SUPABASE_KEY = "sb_publishable_SMk0jfRtAuCe0EMguZN8MQ_xlJcHDXI";
+/* ========================================================== */
+
+const MAX_MB = 15;
+const $ = id => document.getElementById(id);
+let sb;
+try{
+  if(!window.supabase) throw new Error("Supabase script did not load. Check your connection or ad blocker.");
+  if(/PASTE/.test(SUPABASE_URL+SUPABASE_KEY)) throw new Error("Paste your Supabase Project URL and key into index.html.");
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+}catch(e){
+  document.addEventListener("DOMContentLoaded",()=>{$("nameErr").textContent="Setup problem: "+e.message;$("nameBtn").disabled=true});
+  console.error(e);
+}
+
+let me="", code=null, ctx="public", msgCh=null, roomCh=null, inPriv=false, warned=false;
+const key = () => ctx==="public" ? "public" : code;
+const cleanText = s => s.replace(/[^A-Za-z0-9 ]/g,"").replace(/ {2,}/g," ");
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));$(id).classList.add("on")}
+const say = t => {$("err-"+ctx).textContent=t};
+
+/* Composer for both rooms */
+["public","private"].forEach(k=>{
+  $("bar-"+k).innerHTML=`
+    <div class="prog" id="prog-${k}"><i></i></div>
+    <div class="err" id="err-${k}" style="min-height:0"></div>
+    <div class="row">
+      <button class="alt attach" title="Upload a file" aria-label="Upload a file" id="att-${k}">&#128206;</button>
+      <input type="file" id="file-${k}" hidden accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip">
+      <input type="text" id="in-${k}" maxlength="300" placeholder="Letters, numbers and spaces only" autocomplete="off">
+      <button id="send-${k}">Send</button>
+    </div>`;
+  const inp=$("in-"+k);
+  inp.addEventListener("input",()=>{const c=cleanText(inp.value);if(c!==inp.value)inp.value=c});
+  const send=()=>{const t=cleanText(inp.value).trim();if(!t)return;push({type:"text",text:t});inp.value=""};
+  $("send-"+k).onclick=send;
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+  $("att-"+k).onclick=()=>$("file-"+k).click();
+  $("file-"+k).onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)upload(f,k)};
+});
+
+/* Username */
+function enter(){
+  const v=$("nameIn").value;
+  if(!v){$("nameErr").textContent="Enter a username to continue.";return}
+  if(!/^[A-Za-z0-9]+$/.test(v)){$("nameErr").textContent="Use only letters and numbers (A-Z, a-z, 0-9).";return}
+  me=v;$("who").textContent="as "+me;show("s-public");openRoom("public");
+}
+$("nameBtn").onclick=enter;
+$("nameIn").addEventListener("keydown",e=>{if(e.key==="Enter")enter()});
+$("nameIn").addEventListener("input",()=>$("nameErr").textContent="");
+
+/* Messages */
+async function push(m){
+  const {error}=await sb.from("messages").insert({room:key(),name:me,...m});
+  if(error)say("Could not send: "+error.message);
+}
+
+async function openRoom(k){
+  const room=k==="public"?"public":code, box=$("msgs-"+k), seen=new Set();
+  box.innerHTML="";
+  if(msgCh){sb.removeChannel(msgCh);msgCh=null}
+  let loaded=false, buf=[];
+  const add=m=>{
+    if(seen.has(m.id))return;seen.add(m.id);
+    const near=box.scrollHeight-box.scrollTop-box.clientHeight<120;
+    box.appendChild(render(m));
+    if(near||m.name===me)box.scrollTop=box.scrollHeight;
+  };
+  const ch=sb.channel("msgs-"+room+"-"+Date.now())
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"room=eq."+room},p=>loaded?add(p.new):buf.push(p.new))
+    .subscribe();
+  msgCh=ch;
+  const {data,error}=await sb.from("messages").select("*").eq("room",room).order("id",{ascending:false}).limit(200);
+  if(msgCh!==ch)return;
+  if(error)say("Could not load messages: "+error.message);
+  (data||[]).reverse().forEach(add);buf.forEach(add);loaded=true;
+}
+
+function render(m){
+  const d=document.createElement("div");d.className="m"+(m.name===me?" me":"");
+  const n=document.createElement("b");n.textContent=m.name;d.appendChild(n);
+  if(m.type==="file"&&/^https:\/\//.test(m.url||"")){
+    const mime=m.mime||"";
+    if(mime.startsWith("image/")){
+      const a=document.createElement("a");a.href=m.url;a.target="_blank";a.rel="noopener";
+      const i=document.createElement("img");i.src=m.url;i.alt=m.file_name||"image";i.loading="lazy";
+      a.appendChild(i);d.appendChild(a);
+    }else if(mime.startsWith("video/")){
+      const v=document.createElement("video");v.src=m.url;v.controls=true;v.preload="metadata";v.playsInline=true;d.appendChild(v);
+    }else{
+      const a=document.createElement("a");a.href=m.url;a.target="_blank";a.rel="noopener";a.download=m.file_name||"";
+      a.textContent="\u{1F4C4} "+(m.file_name||"Download file");d.appendChild(a);
+    }
+  }else{
+    const t=document.createElement("span");t.textContent=m.text||"";d.appendChild(t);
+  }
+  return d;
+}
+
+/* Uploads */
+async function upload(file,k){
+  const prog=$("prog-"+k),att=$("att-"+k);
+  say("");
+  if(file.size>MAX_MB*1024*1024){say(`"${file.name}" is ${(file.size/1048576).toFixed(1)} MB. The limit is ${MAX_MB} MB.`);return}
+  const p=`${key()}/${Date.now()}_${file.name.replace(/[^A-Za-z0-9._-]/g,"_")}`;
+  prog.style.display="block";att.disabled=true;say("Uploading "+file.name+"...");
+  const {error}=await sb.storage.from("uploads").upload(p,file,{contentType:file.type||"application/octet-stream"});
+  prog.style.display="none";att.disabled=false;
+  if(error){say("Upload failed: "+error.message);return}
+  const url=sb.storage.from("uploads").getPublicUrl(p).data.publicUrl;
+  say("");
+  await push({type:"file",url,file_name:file.name,mime:file.type||""});
+}
+
+/* Private rooms */
+$("createBtn").onclick=async()=>{
+  const e=$("joinErr");e.textContent="";
+  for(let i=0;i<8;i++){
+    const c=String(Math.floor(10000+Math.random()*90000));
+    const {error}=await sb.from("rooms").insert({code:c,creator:me,members:[me]});
+    if(!error){enterLobby(c);return}
+    if(error.code!=="23505"){e.textContent="Could not create a room: "+error.message;return}
+  }
+  e.textContent="Could not create a room. Try again.";
+};
+
+$("joinBtn").onclick=async()=>{
+  const c=$("joinIn").value.trim(),e=$("joinErr");e.textContent="";
+  if(!/^\d{5}$/.test(c)){e.textContent="Enter a 5-digit code.";return}
+  const {data,error}=await sb.rpc("join_room",{p_code:c,p_name:me});
+  if(error){e.textContent="Could not join: "+error.message;return}
+  const msg={notfound:"No private chat found with that code.",full:"That room is full (2 people max).",duplicate:"That name is already in this room. Choose another name."}[data];
+  if(msg){e.textContent=msg;return}
+  $("joinIn").value="";enterLobby(c);
+};
+$("joinIn").addEventListener("input",e=>e.target.value=e.target.value.replace(/\D/g,""));
+
+function apply(v){
+  const names=v.members||[];
+  if(!inPriv){
+    $("lobbyList").innerHTML="";
+    names.forEach(n=>{const li=document.createElement("li");li.textContent=n+(n===v.creator?" (host)":"");$("lobbyList").appendChild(li)});
+    $("okBtn").disabled=names.length<2;
+    $("lobbyHint").textContent=names.length<2?"Waiting for a second person to join...":"Both people are here. Press Okay to start.";
+    if(v.started&&names.length===2){inPriv=true;ctx="private";show("s-private");openRoom("private")}
+  }else if(names.length<2&&!warned){
+    warned=true;
+    const s=document.createElement("div");s.className="sys";s.textContent="The other person left the chat.";$("msgs-private").appendChild(s);
+  }
+}
+
+async function enterLobby(c){
+  code=c;inPriv=false;warned=false;
+  $("lobbyCode").textContent=c;$("pcode").textContent="#"+c;show("s-lobby");
+  const ch=sb.channel("room-"+c+"-"+Date.now())
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"rooms",filter:"code=eq."+c},p=>apply(p.new))
+    .subscribe();
+  roomCh=ch;
+  const {data}=await sb.from("rooms").select("*").eq("code",c).maybeSingle();
+  if(roomCh===ch&&data)apply(data);
+}
+$("okBtn").onclick=()=>sb.from("rooms").update({started:true}).eq("code",code);
+
+function leave(){
+  const c=code;
+  if(roomCh){sb.removeChannel(roomCh);roomCh=null}
+  code=null;ctx="public";inPriv=false;warned=false;$("msgs-private").innerHTML="";
+  show("s-public");openRoom("public");
+  if(c)sb.rpc("leave_room",{p_code:c,p_name:me});
+}
+$("lobbyLeave").onclick=leave;
+$("privLeave").onclick=leave;
+</script>
+</body>
+</html>
